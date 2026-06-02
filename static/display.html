@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SHOW ME — THE GAME SHOW</title>
+<style>
+  :root { color-scheme: dark; --bg:#0a0a14; --ink:#fff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:radial-gradient(1200px 700px at 50% -10%, #2a1150 0%, var(--bg) 60%);
+         color:var(--ink); font:16px/1.4 system-ui,sans-serif; height:100vh; overflow:hidden;
+         display:flex; flex-direction:column; }
+  #ops { display:flex; gap:8px; align-items:center; padding:8px 12px; background:#00000066; font-size:13px; flex-wrap:wrap; }
+  #ops button { background:#2a2350; color:#fff; border:1px solid #463a82; border-radius:8px; padding:7px 12px; font:inherit; font-weight:700; cursor:pointer; }
+  #ops button.go { background:#22c55e; color:#06210f; border-color:#22c55e; }
+  #ops button.warn { background:#3a2350; }
+  #ops input { background:#161029; color:#fff; border:1px solid #463a82; border-radius:8px; padding:7px 10px; font:inherit; min-width:240px; }
+  #dot { width:10px; height:10px; border-radius:50%; background:#f43; box-shadow:0 0 10px #f43; }
+  #dot.on { background:#2ecc71; box-shadow:0 0 10px #2ecc71; }
+  .sp { flex:1; }
+  #stage { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:14px; position:relative; min-height:0; }
+  .kicker { letter-spacing:.32em; font-weight:800; opacity:.75; font-size:clamp(12px,1.7vw,22px); }
+  .demand { font-weight:900; line-height:.98; font-size:clamp(40px,10vw,150px); text-shadow:0 6px 40px #0008; margin:.08em 0; }
+  .sub { opacity:.8; font-size:clamp(16px,2.4vw,30px); font-weight:700; }
+  .timer { font-weight:900; font-variant-numeric:tabular-nums; font-size:clamp(40px,8vw,110px); }
+  .bar { width:min(82vw,1000px); height:16px; background:#ffffff22; border-radius:99px; overflow:hidden; margin-top:8px; }
+  .bar > i { display:block; height:100%; background:linear-gradient(90deg,#22c55e,#eab308,#f43); transition:width .15s linear; }
+  #scores { display:flex; gap:14px; justify-content:center; flex-wrap:wrap; padding:12px; }
+  .team { min-width:150px; border-radius:18px; padding:12px 18px; background:#ffffff10; border:3px solid var(--tc,#888);
+          display:flex; flex-direction:column; align-items:center; transition:transform .15s, box-shadow .15s; }
+  .team.live { box-shadow:0 0 0 3px var(--tc), 0 0 40px -6px var(--tc); }
+  .team.win { transform:scale(1.07); box-shadow:0 0 60px -4px var(--tc); }
+  .team .name { font-weight:900; font-size:clamp(16px,2.2vw,28px); color:var(--tc); }
+  .team .score { font-weight:900; font-size:clamp(32px,5vw,60px); }
+  .team .stat { font-size:13px; opacity:.85; min-height:1.2em; }
+  .team .conn { font-size:12px; opacity:.65; }
+  #qrs { display:flex; gap:28px; flex-wrap:wrap; justify-content:center; }
+  .qr { background:#fff; border-radius:16px; padding:14px; display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .qr img { width:min(30vw,240px); height:min(30vw,240px); image-rendering:pixelated; display:block; }
+  .qr .lab { color:#0a0a14; font-weight:900; font-size:22px; }
+  .qr .st { color:#0a0a14; font-weight:700; font-size:13px; opacity:.7; }
+  #flash { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none;
+           font-weight:900; font-size:clamp(50px,12vw,170px); opacity:0; text-align:center; }
+  #flash.on { animation:win 1.5s ease; }
+  @keyframes win { 0%{opacity:0;transform:scale(.5)} 25%{opacity:1;transform:scale(1.12)} 80%{opacity:1} 100%{opacity:0} }
+  .muted { opacity:.7; }
+  /* posing */
+  .poserow { display:flex; gap:24px; align-items:center; justify-content:center; width:100%; flex-wrap:wrap; }
+  .artbox { display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .artbox img { max-height:46vh; max-width:42vw; border-radius:12px; box-shadow:0 10px 40px #000a; }
+  .previews { display:flex; gap:16px; }
+  .pv { display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .pv img { width:min(22vw,260px); aspect-ratio:3/4; object-fit:cover; border-radius:12px; border:4px solid var(--pc,#888); background:#000; }
+  .pvlab { font-weight:900; }
+  /* reveal recreate */
+  .revrow { display:flex; gap:22px; justify-content:center; flex-wrap:wrap; align-items:stretch; width:100%; }
+  .rev { background:#ffffff10; border:3px solid var(--tc,#888); border-radius:16px; padding:12px; width:min(40vw,460px); display:flex; flex-direction:column; gap:8px; }
+  .rev img { width:100%; aspect-ratio:3/4; object-fit:cover; border-radius:10px; background:#000; }
+  .rev .rt { font-weight:900; color:var(--tc); font-size:clamp(16px,2vw,26px); }
+  .rev .rs { font-weight:900; font-size:clamp(28px,4vw,48px); }
+  .rev .rc { font-size:clamp(13px,1.5vw,18px); opacity:.92; }
+  .refart { max-height:22vh; border-radius:10px; box-shadow:0 6px 24px #0008; }
+</style></head><body>
+  <div id="ops">
+    <span id="dot"></span><b>SHOW&nbsp;ME</b>
+    <span id="lobbyctl">teams:
+      <button data-n="2">2</button><button data-n="3">3</button>
+      <button data-n="4">4</button><button data-n="5">5</button><button data-n="6">6</button>
+    </span>
+    <button id="startBtn" class="go">▶ START</button>
+    <button id="skipBtn" class="warn">⏭ skip</button>
+    <button id="restartBtn" class="warn">↺ restart</button>
+    <span class="sp"></span>
+    <input id="baseUrl" placeholder="paste cloudflared https URL (for phone QRs)" />
+  </div>
+  <div id="stage"></div>
+  <div id="scores"></div>
+  <div id="flash"></div>
+
+<script>
+const COLORS = { A:"#ff3b6b", B:"#2ec5ff", C:"#ffd23b", D:"#54e07a", E:"#b388ff", F:"#ff9f43", G:"#ff6fd8", H:"#7afcff" };
+const stage = document.getElementById("stage");
+const scoresEl = document.getElementById("scores");
+const flash = document.getElementById("flash");
+const dot = document.getElementById("dot");
+const baseInput = document.getElementById("baseUrl");
+let ws, S = null, lastPhase = null, stageSig = "";
+
+baseInput.value = localStorage.getItem("showme_base") || "";
+baseInput.addEventListener("change", () => { localStorage.setItem("showme_base", baseInput.value.trim()); stageSig = ""; if (S) onState(S); });
+
+// audio
+let actx;
+function audio(){ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==="suspended") actx.resume(); return actx; }
+function tone(f,t0,dur,type="sine",vol=.3){ const a=audio(),o=a.createOscillator(),g=a.createGain(); o.type=type;o.frequency.value=f;o.connect(g);g.connect(a.destination);
+  const t=a.currentTime+t0; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+.02); g.gain.exponentialRampToValueAtTime(.001,t+dur); o.start(t);o.stop(t+dur+.02); }
+function chime(){ [523,659,784,1046].forEach((f,i)=>tone(f,i*.09,.25,"triangle",.35)); }
+function fanfare(){ [392,523,659,784,1046,1318].forEach((f,i)=>tone(f,i*.12,.4,"triangle",.4)); }
+function buzzer(){ tone(160,0,.5,"sawtooth",.3); tone(120,.12,.5,"sawtooth",.3); }
+document.addEventListener("click",()=>audio(),{once:true});
+
+function send(cmd){ try{ ws.send(JSON.stringify(cmd)); }catch(_){} }
+document.getElementById("startBtn").onclick=()=>{ audio(); send({cmd:"start"}); };
+document.getElementById("skipBtn").onclick=()=>send({cmd:"skip"});
+document.getElementById("restartBtn").onclick=()=>send({cmd:"restart"});
+document.querySelectorAll("#lobbyctl button").forEach(b=>b.onclick=()=>send({cmd:"set_teams",n:+b.dataset.n}));
+
+function baseFor(){ return (S&&S.base_url)||baseInput.value.trim()||location.origin; }
+function joinUrl(t){ return baseFor().replace(/\/$/,"")+"/cam?party="+t; }
+
+// live preview refresher (posing only) — avoids re-rendering the stage
+setInterval(()=>{ if(S&&S.phase==="posing"){ S.team_ids.forEach(t=>{ const im=document.getElementById("frame"+t); if(im) im.src="/frame/"+t+"?t="+Date.now(); }); } }, 450);
+
+function renderScores(s){
+  scoresEl.innerHTML = s.team_ids.map(t=>{
+    const L=s.live[t]||{}; const win=(s.round_winner===t)&&s.phase==="reveal";
+    const liveOn=s.phase==="round"&&L.has_target;
+    let stat="";
+    if(s.phase==="round"&&s.round) stat = s.round.type==="count" ? `${L.count||0} / ${s.round.n}` : (L.top_conf?`conf ${L.top_conf}`:"");
+    else if(L.crit_score!=null) stat = `${L.crit_score}/100`;
+    return `<div class="team ${liveOn?"live":""} ${win?"win":""}" style="--tc:${COLORS[t]}">
+      <div class="name">TEAM ${t}</div><div class="score">${s.scores[t]}</div>
+      <div class="stat">${stat}</div><div class="conn">${L.connected?"● connected":"○ waiting"}</div></div>`;
+  }).join("");
+}
+
+function buildLobby(s){
+  return `<div class="kicker">SCAN TO JOIN</div>
+    <div class="demand" style="font-size:clamp(28px,6vw,80px)">SHOW&nbsp;ME</div>
+    <div class="sub muted">a two-act game show</div>
+    <div id="qrs" style="margin-top:10px">${s.team_ids.map(t=>`
+      <div class="qr"><div class="lab" style="color:${COLORS[t]}">TEAM ${t}</div>
+        <img src="/qr?data=${encodeURIComponent(joinUrl(t))}" alt="QR ${t}"/>
+        <div class="st">${(s.live[t]&&s.live[t].connected)?"✅ phone joined":"waiting…"}</div></div>`).join("")}</div>
+    <div class="muted" style="margin-top:10px">${baseFor().startsWith("http")&&!baseFor().includes("localhost")?baseFor():"⚠ paste your cloudflared https URL above so phones can scan"}</div>
+    <div class="muted">press ▶ START when teams are in</div>`;
+}
+function buildTitle(){ return `<div class="kicker">welcome to</div>
+  <div class="demand">SHOW&nbsp;ME</div><div class="sub">THE GAME SHOW</div>
+  <div class="muted" style="margin-top:14px">ACT 1 · THE HUNT &nbsp;—&nbsp; ACT 2 · THE RECREATION</div>`; }
+function buildActIntro(s){ return `<div class="kicker">${s.act===2?"and now…":"first up"}</div>
+  <div class="demand" style="color:${s.act===2?"#ffd23b":"#2ec5ff"}">${s.act_label}</div>
+  <div class="sub">${s.act_blurb}</div>`; }
+function buildInterstitial(s){ return `<div class="kicker">END OF ACT ${(s.act||2)-1}</div>
+  <div class="demand" style="font-size:clamp(30px,7vw,90px);color:#ffd23b">ACT ${s.act} IS WORTH 5×</div>
+  <div class="sub">${s.act_blurb}</div>
+  <div class="sub" style="margin-top:10px">${s.team_ids.map(t=>`<span style="color:${COLORS[t]}">TEAM ${t}: ${s.scores[t]}</span>`).join("&nbsp;&nbsp;·&nbsp;&nbsp;")}</div>`; }
+function buildPlay(s){
+  const r=s.round||{};
+  return `<div class="kicker">ROUND ${s.round_index+1} / ${s.round_total} · ${s.act_label}</div>
+    <div class="demand">${r.prompt||""}</div>
+    ${s.phase==="round" ? `<div class="timer"><span id="bigtimer">${Math.ceil(s.time_left)}</span></div>
+       <div class="bar"><i id="bar" data-dur="${r.time||1}" style="width:100%"></i></div>` :
+       `<div class="kicker" style="margin-top:10px">GET READY…</div>`}`;
+}
+function buildPosing(s){
+  const a=s.art||{};
+  return `<div class="kicker">${s.act_label} · ROUND ${s.round_index+1}/${s.round_total} · worth ${a.points||5}</div>
+    <div class="poserow">
+      <div class="artbox"><img src="${a.url}" alt="artwork"/><div class="sub">${a.title||""}</div><div class="muted">${a.artist||""}</div></div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+        <div class="demand" style="font-size:clamp(28px,6vw,72px)">POSE!</div>
+        <div class="timer"><span id="bigtimer">${Math.ceil(s.time_left)}</span></div>
+        <div class="bar" style="width:min(40vw,420px)"><i id="bar" data-dur="${r_dur(s)}" style="width:100%"></i></div>
+      </div>
+    </div>
+    <div class="previews" style="margin-top:14px">${s.team_ids.map(t=>`
+      <div class="pv" style="--pc:${COLORS[t]}"><img id="frame${t}" class="livecam" src="/frame/${t}?t=${Date.now()}" onerror="this.style.opacity=.15"/>
+      <div class="pvlab" style="color:${COLORS[t]}">TEAM ${t}</div></div>`).join("")}</div>`;
+}
+function r_dur(s){ return (s.round&&s.round.pose_seconds)||30; }
+function buildJudging(s){
+  const recreate = s.round&&s.round.type==="recreate";
+  return `<div class="kicker">${recreate?s.act_label:"THE FINALE"}</div>
+    <div class="demand" style="font-size:clamp(30px,6vw,80px)">${recreate?(s.art&&s.art.title||"RECREATION"):s.round.prompt}</div>
+    <div class="sub muted">⚖️ THE ${recreate?"ART CRITIC":"JUDGE"} IS DELIBERATING…</div>`;
+}
+function buildReveal(s){
+  const recreate = s.round&&s.round.type==="recreate";
+  if(recreate){
+    return `<div class="demand" style="font-size:clamp(30px,7vw,90px);color:${s.round_winner&&s.round_winner!=='TIE'?COLORS[s.round_winner]:'#fff'}">${s.reveal_text||""}</div>
+      ${s.art?`<img class="refart" src="${s.art.url}" alt="ref"/><div class="muted">${s.art.title}</div>`:""}
+      <div class="revrow" style="margin-top:12px">${s.team_ids.map(t=>{
+        const L=s.live[t]||{}; const crit=(s.verdicts[t]||"").replace(/^\d+\/100\s*—\s*/,"");
+        return `<div class="rev" style="--tc:${COLORS[t]}"><img src="/snapshot/${t}?t=${Date.now()}" onerror="this.style.display='none'"/>
+          <div class="rt">TEAM ${t}</div><div class="rs">${L.crit_score!=null?L.crit_score:"?"}/100</div>
+          <div class="rc">“${crit}”</div></div>`; }).join("")}</div>
+      ${s.judge_source==="canned"?'<div class="muted" style="margin-top:8px">(critic offline — set ANTHROPIC_API_KEY for live verdicts)</div>':""}`;
+  }
+  const verdicts = s.verdicts&&Object.keys(s.verdicts).length
+    ? `<div class="revrow">${s.team_ids.filter(t=>s.verdicts[t]).map(t=>`<div class="rev" style="--tc:${COLORS[t]};width:min(40vw,420px)"><div class="rt">TEAM ${t}</div><div class="rc">${s.verdicts[t]}</div></div>`).join("")}</div>` : "";
+  return `<div class="demand" style="color:${s.round_winner&&s.round_winner!=='TIE'?COLORS[s.round_winner]:"#fff"}">${s.reveal_text||""}</div>${verdicts}`;
+}
+function buildFinale(s){
+  const w=s.final_winner;
+  return `<div class="kicker">🏆 GRAND FINALE</div>
+    <div class="demand" style="color:${COLORS[w]||"#fff"}">${w==="TIE"?"IT'S A TIE!":(w?"TEAM "+w+" WINS":"NOBODY WINS")}</div>
+    <div class="sub">${s.team_ids.map(t=>`<span style="color:${COLORS[t]}">TEAM ${t}: ${s.scores[t]}</span>`).join("&nbsp;&nbsp;·&nbsp;&nbsp;")}</div>
+    <div class="muted" style="margin-top:10px">press ↺ restart to go again</div>`;
+}
+
+function buildStage(s){
+  const p=s.phase;
+  if(p==="lobby") stage.innerHTML=buildLobby(s);
+  else if(p==="title") stage.innerHTML=buildTitle(s);
+  else if(p==="act_intro") stage.innerHTML=buildActIntro(s);
+  else if(p==="interstitial") stage.innerHTML=buildInterstitial(s);
+  else if(p==="intro"||p==="round") stage.innerHTML=buildPlay(s);
+  else if(p==="posing") stage.innerHTML=buildPosing(s);
+  else if(p==="judging") stage.innerHTML=buildJudging(s);
+  else if(p==="reveal") stage.innerHTML=buildReveal(s);
+  else if(p==="gameover") stage.innerHTML=buildFinale(s);
+}
+function updateDynamic(s){
+  const tEl=document.getElementById("bigtimer"); if(tEl) tEl.textContent=Math.ceil(s.time_left);
+  const bar=document.getElementById("bar");
+  if(bar){ const dur=+bar.dataset.dur||1; bar.style.width=Math.max(0,Math.min(100,(s.time_left/dur)*100))+"%"; }
+}
+
+function onState(s){
+  S=s;
+  document.getElementById("lobbyctl").style.display=(s.phase==="lobby")?"":"none";
+  renderScores(s);
+  const sig=[s.phase,s.round_index,s.round_winner,Object.keys(s.verdicts||{}).length,s.final_winner,s.team_ids.join(""),baseFor()].join("|");
+  if(sig!==stageSig){ stageSig=sig; buildStage(s); }
+  updateDynamic(s);
+  if(s.phase==="reveal"&&lastPhase!=="reveal"){
+    if(s.round_winner&&s.round_winner!=="TIE"){ chime();
+      flash.textContent="🏆 TEAM "+s.round_winner; flash.style.color=COLORS[s.round_winner]||"#fff";
+      flash.classList.remove("on"); void flash.offsetWidth; flash.classList.add("on");
+    } else if(s.round_winner==="TIE"){ chime(); } else { buzzer(); }
+  }
+  if(s.phase==="gameover"&&lastPhase!=="gameover") fanfare();
+  lastPhase=s.phase;
+}
+
+function connect(){
+  ws=new WebSocket((location.protocol==="https:"?"wss":"ws")+"://"+location.host+"/ws/display");
+  ws.onopen=()=>dot.classList.add("on");
+  ws.onmessage=(e)=>{ try{ onState(JSON.parse(e.data)); }catch(_){} };
+  ws.onclose=()=>{ dot.classList.remove("on"); setTimeout(connect,1500); };
+}
+connect();
+</script></body></html>

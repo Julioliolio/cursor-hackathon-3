@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>SHOW ME — camera</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; background:#0b0b12; color:#fff; font:16px/1.4 system-ui,sans-serif;
+         min-height:100dvh; display:flex; flex-direction:column; }
+  #band { padding:10px 14px; font-weight:900; letter-spacing:.06em; text-align:center;
+          font-size:clamp(20px,6vw,34px); background:var(--c,#8a2be2); color:#0b0b12; }
+  #wrap { position:relative; flex:1; display:flex; align-items:center; justify-content:center; background:#000; overflow:hidden; }
+  canvas { width:100%; height:100%; object-fit:cover; display:block; }
+  #demand { position:absolute; top:10px; left:0; right:0; text-align:center; padding:0 12px;
+            font-weight:900; font-size:clamp(22px,7vw,40px); text-shadow:0 2px 14px #000; pointer-events:none; }
+  #demand small { display:block; font-size:.5em; opacity:.85; font-weight:700; letter-spacing:.1em; }
+  #flash { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+           font-size:clamp(40px,16vw,120px); font-weight:900; opacity:0; pointer-events:none; }
+  #flash.on { animation:pop .6s ease; }
+  @keyframes pop { 0%{opacity:0;transform:scale(.6)} 30%{opacity:1;transform:scale(1.1)} 100%{opacity:0;transform:scale(1)} }
+  #foot { padding:10px 14px; display:flex; gap:12px; align-items:center; justify-content:space-between;
+          background:#13131d; font-size:14px; }
+  #score { font-weight:900; font-size:20px; }
+  #status { opacity:.7; font-size:12px; flex:1; }
+  #start { position:absolute; inset:auto 0 0 0; margin:auto; bottom:0; }
+  .startbtn { position:absolute; inset:0; margin:auto; width:80%; max-width:340px; height:64px;
+              border:0; border-radius:14px; background:#fff; color:#0b0b12; font-weight:900; font-size:20px; }
+  .hint { position:absolute; left:0; right:0; bottom:80px; text-align:center; font-size:13px; opacity:.8; padding:0 16px; }
+  #artref { position:absolute; top:64px; left:50%; transform:translateX(-50%); max-height:42vh; max-width:88%;
+            border-radius:10px; box-shadow:0 6px 26px #000c; display:none; pointer-events:none; }
+  #artref.on { display:block; }
+</style></head><body>
+  <div id="band">TEAM ?</div>
+  <div id="wrap">
+    <canvas id="cv"></canvas>
+    <img id="artref" alt="" />
+    <div id="demand"></div>
+    <div id="flash"></div>
+    <button id="startBtn" class="startbtn">TAP TO JOIN</button>
+    <div id="hint" class="hint"></div>
+  </div>
+  <div id="foot">
+    <div id="status">idle</div>
+    <div>score <span id="score">0</span></div>
+  </div>
+
+<script>
+const COLORS = { A:"#ff3b6b", B:"#2ec5ff", C:"#ffd23b", D:"#54e07a", E:"#b388ff", F:"#ff9f43", G:"#ff6fd8", H:"#7afcff" };
+const qs = new URLSearchParams(location.search);
+const PARTY = (qs.get("party") || "A").toUpperCase();
+const PROC_W = 480, PROC_H = 640;            // portrait-ish frame sent to the model
+const FPS = 4;
+
+const band = document.getElementById("band");
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+const demand = document.getElementById("demand");
+const flash = document.getElementById("flash");
+const statusEl = document.getElementById("status");
+const scoreEl = document.getElementById("score");
+const startBtn = document.getElementById("startBtn");
+const hint = document.getElementById("hint");
+
+const color = COLORS[PARTY] || "#8a2be2";
+document.documentElement.style.setProperty("--c", color);
+band.textContent = "TEAM " + PARTY;
+cv.width = PROC_W; cv.height = PROC_H;
+
+const WS_URL = (location.protocol === "https:" ? "wss" : "ws") + "://" + location.host + "/ws/cam?party=" + PARTY;
+let video, ws, sending = false, wsReady = false, lastFound = false, lastTimer = null;
+const setStatus = (m) => statusEl.textContent = m;
+
+function secureOK() { return navigator.mediaDevices && navigator.mediaDevices.getUserMedia; }
+
+function render() {
+  if (video && video.readyState >= 2) {
+    // cover-crop the camera into our portrait canvas
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const scale = Math.max(PROC_W / vw, PROC_H / vh);
+    const dw = vw * scale, dh = vh * scale;
+    ctx.drawImage(video, (PROC_W - dw) / 2, (PROC_H - dh) / 2, dw, dh);
+  }
+  requestAnimationFrame(render);
+}
+
+function pump() {
+  if (!wsReady || sending || !video || video.readyState < 2) return;
+  sending = true;
+  cv.toBlob((blob) => {
+    if (!blob) { sending = false; return; }
+    blob.arrayBuffer().then((b) => ws.send(b)).catch(() => { sending = false; });
+  }, "image/jpeg", 0.5);
+}
+
+const artref = document.getElementById("artref");
+function showDemand(fb) {
+  let showArt = false;
+  if (fb.phase === "round" && fb.prompt) {
+    demand.innerHTML = fb.prompt + `<small>${fb.found ? "✅ YOU GOT IT" : "point your camera!"}</small>`;
+  } else if (fb.phase === "posing") {
+    showArt = true; if (fb.artwork_url) artref.src = fb.artwork_url;
+    demand.innerHTML = `<small>RECREATE THIS — ${Math.ceil(fb.time_left)}s</small>${fb.title || ""}`;
+  } else if (fb.phase === "intro" && fb.type === "recreate") {
+    showArt = true; if (fb.artwork_url) artref.src = fb.artwork_url;
+    demand.innerHTML = `<small>GET READY TO POSE</small>${fb.title || ""}`;
+  } else if (fb.phase === "intro" && fb.prompt) {
+    demand.innerHTML = `<small>GET READY</small>${fb.prompt}`;
+  } else if (fb.phase === "judging") {
+    demand.innerHTML = `<small>HOLD THE POSE</small>${fb.type === "recreate" ? "THE CRITIC IS WATCHING" : "THE JUDGE IS WATCHING"}`;
+  } else if (fb.phase === "reveal") {
+    demand.innerHTML = fb.is_winner ? "🏆 YOUR POINT" : "";
+  } else if (fb.phase === "title") {
+    demand.innerHTML = `<small>welcome to</small>SHOW ME`;
+  } else if (fb.phase === "act_intro" || fb.phase === "interstitial") {
+    demand.innerHTML = `<small>get ready</small>${fb.act_label || ""}`;
+  } else if (fb.phase === "lobby") {
+    demand.innerHTML = `<small>you're in</small>WAIT FOR START`;
+  } else if (fb.phase === "gameover") {
+    demand.innerHTML = `GAME OVER`;
+  } else { demand.innerHTML = ""; }
+  artref.classList.toggle("on", showArt && !!artref.src);
+
+  if (fb.found && !lastFound) { flash.textContent = "✅"; flash.classList.remove("on"); void flash.offsetWidth; flash.classList.add("on"); if (navigator.vibrate) navigator.vibrate(120); }
+  lastFound = fb.found;
+  scoreEl.textContent = fb.score;
+}
+
+function connect() {
+  setStatus("connecting…");
+  ws = new WebSocket(WS_URL); ws.binaryType = "arraybuffer";
+  ws.onopen = () => { wsReady = true; setStatus("● live — " + PARTY); pump(); };
+  ws.onmessage = (e) => { try { showDemand(JSON.parse(e.data)); } catch (_) {} sending = false; };
+  ws.onclose = () => { wsReady = false; setStatus("reconnecting…"); setTimeout(connect, 1500); };
+  ws.onerror = () => {};
+}
+
+async function start() {
+  startBtn.style.display = "none";
+  if (!secureOK()) {
+    setStatus("camera blocked");
+    hint.textContent = "Open the HTTPS link (the QR), not a LAN IP. iOS: use Safari.";
+    startBtn.style.display = ""; startBtn.textContent = "RETRY"; return;
+  }
+  try {
+    setStatus("requesting camera…");
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" } }, audio: false
+    });
+    video = document.createElement("video");
+    video.srcObject = stream; video.muted = true; video.playsInline = true; video.setAttribute("playsinline", "");
+    await video.play();
+    hint.textContent = "";
+    render();
+    connect();
+    setInterval(pump, 1000 / FPS);
+  } catch (err) {
+    setStatus("ERROR: " + (err && err.message ? err.message : err));
+    startBtn.style.display = ""; startBtn.textContent = "ALLOW CAMERA";
+  }
+}
+startBtn.onclick = start;
+
+if (!secureOK()) {
+  setStatus("⚠ camera needs HTTPS");
+  hint.textContent = "Scan the QR on the big screen (HTTPS link). A plain http://IP will be blocked.";
+} else {
+  hint.textContent = "Tap to join Team " + PARTY + " and race!";
+}
+</script></body></html>

@@ -1,0 +1,13 @@
+# SHOW ME — THE GAME SHOW
+libreyolo            # MIT YOLO object detection (Act 1). Uses weights/LibreYOLO9t.pt if present, else downloads by name.
+fastapi
+uvicorn[standard]
+pillow
+numpy
+qrcode               # server-side QR codes for phone join links (offline-safe)
+websockets           # used by split_source.py + the test client
+anthropic            # The Judge (Act 1 finale) + The Art Critic (Act 2)
+opencv-python        # ONLY for the split-screen fallback (split_source.py)
+
+# Optional — only if the backend owner wires persistence (see persistence.py):
+# supabase
